@@ -19,6 +19,15 @@ function Set-Activity {
 }
 
 function Test-Backend {
+    # TCP scurt intai: pe portul inchis esueaza in milisecunde (HttpWebRequest astepta 1,5 s degeaba)
+    try {
+        $Client = New-Object Net.Sockets.TcpClient
+        try {
+            $Async = $Client.BeginConnect("127.0.0.1", 8888, $null, $null)
+            if (-not $Async.AsyncWaitHandle.WaitOne(150)) { return $false }
+            $Client.EndConnect($Async)
+        } finally { $Client.Close() }
+    } catch { return $false }
     try {
         $Request = [Net.HttpWebRequest]::Create("$Url/")
         $Request.Proxy = $null
@@ -27,6 +36,20 @@ function Test-Backend {
         $Reply.Dispose()
         return $true
     } catch { return $false }
+}
+
+function Protect-Logs {
+    # aceeasi redactare ca Protect-LogFile din start.ps1: query-urile din URL-urile motoarelor nu raman in loguri
+    $Pattern = '(?i)(?<path>(?:https?://|/)[^\s?"]+)\?[^\s"]*'
+    foreach ($Name in @("searxng-run.log", "searxng-run.err.log", "searxng-run.log.1", "searxng-run.log.2", "searxng-run.log.3", "searxng-run.err.log.1", "searxng-run.err.log.2", "searxng-run.err.log.3")) {
+        $Path = Join-Path $Root $Name
+        if (-not [IO.File]::Exists($Path)) { continue }
+        try {
+            $Content = [IO.File]::ReadAllText($Path)
+            $Redacted = [regex]::Replace($Content, $Pattern, '$1?[REDACTED]')
+            if ($Redacted -ne $Content) { [IO.File]::WriteAllText($Path, $Redacted, [Text.UTF8Encoding]::new($false)) }
+        } catch { }
+    }
 }
 
 function Rotate-Logs {
@@ -42,14 +65,32 @@ function Rotate-Logs {
     }
 }
 
-try {
-    if (-not (Test-Backend)) {
+function Test-ManagedStart {
+    # API Pool activat cu provideri configurati => pornirea administrata (start.ps1), care porneste si brokerul
+    $Helper = Join-Path $Root "scripts\api-pool.ps1"
+    if (-not [IO.File]::Exists($Helper)) { return $false }
+    . $Helper
+    if (-not (Test-ApiPoolEnabled -Root $Root)) { return $false }
+    $EnvFile = Resolve-ApiPoolEnvFile -Root $Root -EnvFile ""
+    return ((Get-ApiPoolProviderState -Root $Root -EnvFile $EnvFile) -eq "Configured")
+}
+
+function Start-Backend {
+    # mutex numit: doua cautari simultane la rece nu mai lanseaza doua procese python
+    $Mutex = New-Object System.Threading.Mutex($false, "Global\SearxngFastStart")
+    $Locked = $false
+    try {
+        try { $Locked = $Mutex.WaitOne(45000) } catch [System.Threading.AbandonedMutexException] { $Locked = $true }
+        if (-not $Locked) { throw "Alta pornire SearXNG este in curs; reincearca." }
+        if (Test-Backend) { return }
         # stamp inainte de pornire: daca tick-ul watchdog-ului pica intre bind si primul raspuns, stamp-ul e deja proaspat
         Set-Activity
+        Protect-Logs
         Rotate-Logs
+        $Launcher = if (Test-ManagedStart) { "start-hidden.vbs" } else { "fast-start.vbs" }
         # cale rapida: wscript -> cmd -> run.ps1 -> python, ascuns si non-blocking (fara start.ps1: ~1,3 s mai putin).
         # run.ps1 ramane parintele python-ului, deci stop.ps1/watchdog-ul recunosc procesul ca fiind al instalarii.
-        Start-Process -FilePath "wscript.exe" -ArgumentList ('"' + (Join-Path $Root "scripts\fast-start.vbs") + '"') | Out-Null
+        Start-Process -FilePath "wscript.exe" -ArgumentList ('"' + (Join-Path $Root "scripts\$Launcher") + '"') | Out-Null
         $Deadline = (Get-Date).AddSeconds(45)
         while (-not (Test-Backend)) {
             if ((Get-Date) -ge $Deadline) {
@@ -57,7 +98,14 @@ try {
             }
             Start-Sleep -Milliseconds 75
         }
+    } finally {
+        if ($Locked) { $Mutex.ReleaseMutex() }
+        $Mutex.Dispose()
     }
+}
+
+try {
+    if (-not (Test-Backend)) { Start-Backend }
     Set-Activity
     $Response = Invoke-RestMethod ("$Url/search?q=" + [uri]::EscapeDataString($Query) + "&format=json") -TimeoutSec 30
     Set-Activity
