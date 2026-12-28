@@ -47,11 +47,24 @@ engines:
       - general
       - web
 
+  # Only keyless engines that actually answer from a local Windows IP (tested 2026-12-28).
+  # Brave and Google CSE return HTTP 429 without API keys; Bing serves decoy results to scrapers.
   - name: duckduckgo
-    disabled: true
+    disabled: false
   - name: duckduckgo images
     disabled: true
   - name: duckduckgo videos
     disabled: true
   - name: duckduckgo news
     disabled: true
+  - name: bing
+    disabled: true
+  - name: brave
+    disabled: true
+  - name: google cse
+    disabled: true
+  # 360search (so.com) parses correctly via the upstream engine (real URLs, no link redirects) and
+  # adds Chinese/tech diversity. ENABLED by default per user decision 2026-12-28 ("sa caute si in
+  # chineza"); known costs: +2-5 s latency per search, SEO-spam mixing on Romanian local queries.
+  - name: 360search
+    disabled: false
