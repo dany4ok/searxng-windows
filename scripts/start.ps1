@@ -118,6 +118,11 @@ foreach ($Helper in @($ApiPoolHelper, $IdentityHelper)) {
     . $Helper
 }
 
+function Update-ActivityStamp {
+    # orice pornire (inclusiv din comenzi vechi, fara search.ps1) primeste 5 min de gratie de la watchdog
+    try { (Get-Date).ToString("s") | Set-Content -LiteralPath (Join-Path $Root "searxng-last-use.txt") -ErrorAction Stop } catch { }
+}
+
 function Test-ManagedResponse {
     param([string]$Address, [switch]$Broker)
     try {
@@ -228,12 +233,14 @@ function Start-SearxngServices {
     $Inventory = @(Get-SearxngProcessInventory -Root $Root)
     $Web = Get-SearxngPortState -Root $Root -Role Web -Port 8888 -Inventory $Inventory
     if ($Web.State -eq "Foreign") { throw "Port 8888 belongs to another process; it was left untouched." }
+    Update-ActivityStamp
 
     $BrokerReady = Start-OptionalBroker
     $Inventory = @(Get-SearxngProcessInventory -Root $Root)
     $Web = Get-SearxngPortState -Root $Root -Role Web -Port 8888 -Inventory $Inventory
     if ($Web.State -eq "Foreign") { throw "Port 8888 belongs to another process; it was left untouched." }
     if ($Web.State -eq "Owned" -and (Test-ManagedResponse $Url)) {
+        Update-ActivityStamp
         Write-Host "SearXNG is already running: $Url"
         return
     }
@@ -251,6 +258,7 @@ function Start-SearxngServices {
     if (!(Wait-ManagedReady -Role Web -Port 8888 -Address $Url -Seconds 35 -Launcher $Worker)) {
         throw "SearXNG did not respond. Check logs: $Log and $ErrLog"
     }
+    Update-ActivityStamp
     Write-Host "SearXNG started: $Url"
 }
 
