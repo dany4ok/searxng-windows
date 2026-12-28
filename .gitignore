@@ -18,3 +18,7 @@ __pycache__/
 .searxng-transaction/
 .searxng-stage-*/
 .searxng-install.lock
+
+# Runtime artifacts of local search / idle-stop (not part of the toolkit)
+searxng-last-use.txt
+*.log.*
