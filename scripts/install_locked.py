@@ -149,10 +149,10 @@ def ship_files(package):
     files = [Path(n) for n in (*LAUNCHERS, "config/settings.example.yml",
              "config/api-pool.env.example", "config/upstream.lock.json",
              "config/requirements-win-3.11.lock", "config/requirements-win-3.12.lock",
-             "patches/api_pool.py", "api_pool/requirements.txt")]
+             "patches/api_pool.py", "patches/version_frozen.py", "api_pool/requirements.txt")]
     for folder in ("scripts", "api_pool", "api_pool/providers"):
         files += [p.relative_to(package) for p in (package / folder).iterdir()
-                  if p.is_file() and p.suffix in {".ps1", ".py", ".vbs"}]
+                  if p.is_file() and p.suffix in {".ps1", ".py", ".vbs", ".cmd"}]
     for f in files:
         if not (package / f).is_file():
             raise ValueError(f"Incomplete distribution: missing {f.as_posix()}.")
@@ -168,10 +168,10 @@ def allowed_entry(name):
                 "config/api-pool.env", "config/settings.example.yml",
                 "config/api-pool.env.example", "config/upstream.lock.json",
                 "config/requirements-win-3.11.lock", "config/requirements-win-3.12.lock",
-                "api_pool/requirements.txt", "patches/api_pool.py"}:
+                "api_pool/requirements.txt", "patches/api_pool.py", "patches/version_frozen.py"}:
         return True
     return (p.parent.as_posix() in {"scripts", "api_pool", "api_pool/providers"}
-            and p.suffix in {".py", ".ps1", ".vbs"})
+            and p.suffix in {".py", ".ps1", ".vbs", ".cmd"})
 
 
 def remove(path):
@@ -244,10 +244,10 @@ def recover(root):
 
 
 def service_running(root, package):
-    # Do not probe global ports: another install may own 8888. stop.ps1 checks
-    # exact process identity before touching it. Active managed instances have PID files.
-    if not any((root / name).is_file() for name in ("searxng.pid", "broker.pid")):
-        return False
+    # Always ask stop.ps1 -ProbeOnly: it verifies exact process identity rooted
+    # in this installation before touching anything (never probes ports globally).
+    # PID files are not used as a gate: the fast start path spawns run.ps1 without
+    # one, and an update must still stop a live backend before replacing files.
     ps = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     r = subprocess.run([str(ps), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                         "-File", str(package / "scripts/stop.ps1"), "-Root", str(root), "-ProbeOnly"])

@@ -88,6 +88,20 @@ if (!(Test-Path $ApiPoolTarget)) {
 
 Write-Host "API Pool SearXNG engine installed."
 
+# Frozen SearXNG version: skip git subprocesses on every startup (faster cold start, no version errors in logs).
+$VersionFrozenPatch = Join-Path $RepoRoot "patches\version_frozen.py"
+$VersionFrozenTarget = Join-Path $Root "searxng\searx\version_frozen.py"
+if (!(Test-Path $VersionFrozenPatch)) {
+    Write-Host "Frozen version patch not found: $VersionFrozenPatch"
+    exit 1
+}
+Copy-Item -LiteralPath $VersionFrozenPatch -Destination $VersionFrozenTarget -Force
+if (!(Test-Path $VersionFrozenTarget)) {
+    Write-Host "Frozen version installation failed: $VersionFrozenTarget"
+    exit 1
+}
+Write-Host "Frozen version module installed."
+
 # Keep engines without native time-range support searchable without a date filter.
 $TimeRangePatchScript = Join-Path $ScriptRoot "patch_time_range_engines.py"
 $VenvPython = Join-Path $Root ".venv\Scripts\python.exe"

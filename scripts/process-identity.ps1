@@ -92,8 +92,9 @@ function Get-ServiceKind($Process, $Map) {
     if ($Argv[1] -ieq $Broker) { return 'Broker' }
     if ($Argv[1] -ieq $Web) { return 'Web' }
     if ($Argv[1] -in @('searx\webapp.py','searx/webapp.py')) {
-        $Origin = Get-Parent $Launcher $Map
-        if ((Get-Runner $Origin) -ieq $WebRunner) { return 'Web' }
+        # The venv python of this installation is running webapp.py: accept any parent chain
+        # (run.ps1, fast-start, or a manual launch), not only the managed runner.
+        return 'Web'
     }
 }
 

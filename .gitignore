@@ -22,3 +22,4 @@ __pycache__/
 # Runtime artifacts of local search / idle-stop (not part of the toolkit)
 searxng-last-use.txt
 *.log.*
+scripts/mcp_wrapper.py
